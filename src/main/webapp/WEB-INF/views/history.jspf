@@ -1,0 +1,13 @@
+<%@ page import="app.CheckResult,java.util.List" %>
+<jsp:useBean id="history" class="app.HistoryBean" scope="session"/>
+<% List<CheckResult> records = history.getResults(); %>
+<div class="table_scroll"><table id="result_table"><thead><tr>
+<th>№</th><th>X</th><th>Y</th><th>R</th><th>Результат</th><th>Дата и время</th><th>Время работы</th>
+</tr></thead><tbody id="result_body">
+<% for(int i=records.size()-1;i>=0;i--) { CheckResult row=records.get(i); %>
+<tr data-x="<%=row.getX()%>" data-y="<%=row.getY()%>" data-r="<%=row.getR()%>" data-hit="<%=row.isHit()%>">
+<td><%=i+1%></td><td><%=row.getX()%></td><td><%=row.getY()%></td><td><%=row.getR()%></td>
+<td class="<%=row.isHit()?"hit":"miss"%>"><%=row.isHit()?"Попадает":"Не попадает"%></td>
+<td class="server_time"><%=row.getServerTime()%></td><td><%=row.getExecutionTime()%> мс</td></tr>
+<% } %></tbody></table></div>
+<% if(records.isEmpty()) { %><p class="hint">Пока нет результатов</p><% } %>
