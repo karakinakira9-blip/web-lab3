@@ -28,14 +28,14 @@ function drawGrid() {
     ctx.moveTo(toPx(WORLD_MIN),toPy(v));ctx.lineTo(toPx(WORLD_MAX),toPy(v));ctx.stroke();
   }
 }
-function drawRegion(r) {
+function drawRegion(r, outline=false) {
   ctx.fillStyle="rgba(255,20,147,.48)";ctx.strokeStyle="#ff1493";ctx.lineWidth=2;
   // II четверть: треугольник.
-  ctx.beginPath();ctx.moveTo(toPx(-r/2),toPy(0));ctx.lineTo(toPx(0),toPy(0));ctx.lineTo(toPx(0),toPy(r));ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.beginPath();ctx.moveTo(toPx(-r/2),toPy(0));ctx.lineTo(toPx(0),toPy(0));ctx.lineTo(toPx(0),toPy(r));ctx.closePath();if(!outline)ctx.fill();ctx.stroke();
   // III четверть: четверть круга (Canvas направляет Y вниз).
-  ctx.beginPath();ctx.moveTo(toPx(0),toPy(0));ctx.arc(toPx(0),toPy(0),r*scale,Math.PI,Math.PI/2,true);ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.beginPath();ctx.moveTo(toPx(0),toPy(0));ctx.arc(toPx(0),toPy(0),r*scale,Math.PI,Math.PI/2,true);ctx.closePath();if(!outline)ctx.fill();ctx.stroke();
   // IV четверть: квадрат.
-  ctx.beginPath();ctx.rect(toPx(0),toPy(0),r*scale,r*scale);ctx.fill();ctx.stroke();
+  ctx.beginPath();ctx.rect(toPx(0),toPy(0),r*scale,r*scale);if(!outline)ctx.fill();ctx.stroke();
 }
 function drawAxes(r) {
   ctx.strokeStyle="#222";ctx.fillStyle="#222";ctx.lineWidth=1.5;ctx.font="12px Arial,sans-serif";
@@ -49,40 +49,57 @@ function drawAxes(r) {
     ctx.fillText(label,toPx(v)-12,toPy(0)+18);ctx.fillText(label,toPx(0)+7,toPy(v)+4);
   });
 }
-function drawScene(r) {
-  ctx.clearRect(0,0,canvas.width,canvas.height);drawGrid();if(r)drawRegion(r);drawAxes(r);
-  records.filter(p=>p.r===r).forEach(p=>{
-    ctx.beginPath();ctx.arc(toPx(p.x),toPy(p.y),6,0,2*Math.PI);ctx.fillStyle=p.hit?"#1a7f37":"#c62828";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.stroke();
+function drawScene(radii) {
+  ctx.clearRect(0,0,canvas.width,canvas.height);drawGrid();
+  const sorted=[...radii].sort((a,b)=>b-a);
+  sorted.forEach((r,i)=>drawRegion(r,i>0));
+  drawAxes(sorted[0]);
+  const groups=new Map();
+  records.filter(p=>radii.includes(p.r)).forEach(p=>{
+    const key=p.x+","+p.y;
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(p);
   });
+  for(const points of groups.values()) {
+    const p=points[0], mixed=points.some(q=>q.hit!==p.hit);
+    ctx.beginPath();ctx.arc(toPx(p.x),toPy(p.y),6,0,2*Math.PI);ctx.fillStyle=mixed?"#d97706":p.hit?"#1a7f37":"#c62828";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.stroke();
+  }
 }
 if(form) {
   const xInput=document.getElementById("x_input"),yInput=document.getElementById("y_input"),rInput=document.getElementById("r_input");
   const xError=document.getElementById("x_error"),yError=document.getElementById("y_error"),rError=document.getElementById("r_error"),graphError=document.getElementById("graph_error");
   const buttons=[...document.querySelectorAll("#r_group button")];
-  function currentR(){return R_VALUES.includes(Number(rInput.value))?Number(rInput.value):null;}
-  function updateRadius(){buttons.forEach(b=>{const active=b.dataset.value===rInput.value;b.classList.toggle("active",active);b.setAttribute("aria-pressed",String(active));});drawScene(currentR());}
-  buttons.forEach(b=>b.addEventListener("click",()=>{rInput.value=b.dataset.value;rError.textContent="";graphError.textContent="";updateRadius();}));
+  const selected=new Set(rInput.dataset.selected.split(",").filter(v=>v!==""&&R_VALUES.includes(Number(v))));
+  function currentR(){return [...selected].map(Number);}
+  function updateRadius(){
+    buttons.forEach(b=>{const active=selected.has(b.dataset.value);b.classList.toggle("active",active);b.setAttribute("aria-pressed",String(active));});
+    rInput.replaceChildren();
+    selected.forEach(r=>{const input=document.createElement("input");input.type="hidden";input.name="r";input.value=r;rInput.append(input);});
+    drawScene(currentR());
+  }
+  buttons.forEach(b=>b.addEventListener("click",()=>{const r=b.dataset.value;if(selected.has(r))selected.delete(r);else selected.add(r);rError.textContent="";graphError.textContent="";updateRadius();}));
   function validateY(){const y=parseDecimal(yInput.value);const ok=y!==null&&inRange(y,-3,3);yError.textContent=ok?"":"Y должен быть числом от -3 до 3";yInput.classList.toggle("invalid",!ok);return ok?y:null;}
   yInput.addEventListener("input",()=>{if(yInput.value.trim())validateY();else{yError.textContent="";yInput.classList.remove("invalid");}});
   xInput.addEventListener("change",()=>{xError.textContent="";});
   form.addEventListener("submit",event=>{
     const xOk=xInput.value!==""&&X_VALUES.includes(Number(xInput.value));const y=validateY();const r=currentR();
-    xError.textContent=xOk?"":"Выберите X";rError.textContent=r?"":"Выберите R";
-    if(!xOk||!y||!r){event.preventDefault();return;}yInput.value=y.normalized;
+    xError.textContent=xOk?"":"Выберите X";rError.textContent=r.length?"":"Выберите R";
+    if(!xOk||!y||!r.length){event.preventDefault();return;}yInput.value=y.normalized;
   });
   canvas.addEventListener("click",event=>{
-    const r=currentR();if(!r){graphError.textContent="Невозможно определить координаты: сначала выберите R";return;}
+    const r=currentR();if(!r.length){graphError.textContent="Невозможно определить координаты: сначала выберите R";return;}
     const rect=canvas.getBoundingClientRect();const style=getComputedStyle(canvas);
     const left=parseFloat(style.borderLeftWidth),right=parseFloat(style.borderRightWidth),top=parseFloat(style.borderTopWidth),bottom=parseFloat(style.borderBottomWidth);
     const px=(event.clientX-rect.left-left)*canvas.width/(rect.width-left-right);
     const py=(event.clientY-rect.top-top)*canvas.height/(rect.height-top-bottom);
     const x=(px-PADDING)/scale+WORLD_MIN,y=(canvas.height-PADDING-py)/scale+WORLD_MIN;
     if(x<-5||x>5||y<-5||y>5){graphError.textContent="Нажмите внутри координатной сетки";return;}
-    const params=new URLSearchParams({x:x.toFixed(6),y:y.toFixed(6),r:String(r),source:"graph"});
+    const params=new URLSearchParams({x:x.toFixed(6),y:y.toFixed(6),source:"graph"});
+    r.forEach(value=>params.append("r",String(value)));
     window.location.assign(form.action+"?"+params.toString());
   });
   updateRadius();
-} else drawScene(Number(canvas.dataset.radius));
+} else drawScene(canvas.dataset.radius.split(",").map(Number).filter(r=>R_VALUES.includes(r)));
 for(const cell of document.querySelectorAll(".server_time")) {
   const date=new Date(cell.textContent);if(!Number.isNaN(date.getTime()))cell.textContent=date.toLocaleString("ru-RU");
 }
