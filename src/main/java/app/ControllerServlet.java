@@ -1,4 +1,5 @@
 package app;
+
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.*;
@@ -11,11 +12,16 @@ public class ControllerServlet extends HttpServlet {
         HttpSession session = request.getSession();
         synchronized (session) {
             HistoryBean bean = (HistoryBean) session.getAttribute(HISTORY);
-            if (bean == null) { bean = new HistoryBean(); session.setAttribute(HISTORY, bean); }
+            if (bean == null) {
+                bean = new HistoryBean();
+                session.setAttribute(HISTORY, bean);
+            }
             return bean;
         }
     }
-    @Override protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+
+    @Override
+    protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
         response.setHeader("Cache-Control", "no-store");
         response.setCharacterEncoding("UTF-8");
         HistoryBean bean = history(request);
@@ -23,7 +29,7 @@ public class ControllerServlet extends HttpServlet {
         boolean hasY = request.getParameter("y") != null;
         boolean hasR = request.getParameter("r") != null;
         if (hasX && hasY && hasR) {
-            request.getRequestDispatcher("/internal/check").forward(request,response);
+            request.getRequestDispatcher("/internal/check").forward(request, response);
         } else {
             if (hasX || hasY || hasR) {
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -33,7 +39,7 @@ public class ControllerServlet extends HttpServlet {
                 response.sendRedirect(request.getContextPath()+"/controller");
                 return;
             }
-            request.getRequestDispatcher("/WEB-INF/views/index.jsp").forward(request,response);
+            request.getRequestDispatcher("/WEB-INF/views/index.jsp").forward(request, response);
         }
     }
 }
